@@ -739,6 +739,72 @@ def test_private_suffix_metadata_at_wildcard_parent() -> None:
     assert result.top_domain_under_registry_suffix == "appspot.com"
 
 
+def test_wildcard_applies_at_parent_of_deeper_wildcard(tmp_path: Path) -> None:
+    """A wildcard rule matches a label that a deeper wildcard rule also names.
+
+    With the rules `*.run.app` and `*.mtls.run.app`, `mtls.run.app` matches
+    `*.run.app`, so it is a suffix in full.
+    """
+    suffix_list = tmp_path / "public_suffix_list.dat"
+    suffix_list.write_text(
+        "// ===BEGIN ICANN DOMAINS===\n"
+        "app\n"
+        "*.ck\n"
+        "*.b.ck\n"
+        "!www.ck\n"
+        "// ===END ICANN DOMAINS===\n"
+        "// ===BEGIN PRIVATE DOMAINS===\n"
+        "*.run.app\n"
+        "*.mtls.run.app\n"
+        "// ===END PRIVATE DOMAINS===\n",
+        encoding="utf-8",
+    )
+    extract = tldextract.TLDExtract(
+        cache_dir=None,
+        suffix_list_urls=[suffix_list.as_uri()],
+        fallback_to_snapshot=False,
+        include_psl_private_domains=True,
+    )
+
+    assert extract("mtls.run.app") == ExtractResult(
+        subdomain="",
+        domain="",
+        suffix="mtls.run.app",
+        is_private=True,
+        registry_suffix="app",
+    )
+    assert extract("foo.mtls.run.app").suffix == "foo.mtls.run.app"
+    assert extract("bar.foo.mtls.run.app") == ExtractResult(
+        subdomain="",
+        domain="bar",
+        suffix="foo.mtls.run.app",
+        is_private=True,
+        registry_suffix="app",
+    )
+    assert extract("foo.x.run.app").suffix == "x.run.app"
+    assert extract("run.app").suffix == "app"
+
+    assert extract("foo.b.ck") == ExtractResult(
+        subdomain="",
+        domain="",
+        suffix="foo.b.ck",
+        is_private=False,
+        registry_suffix="foo.b.ck",
+    )
+    assert extract("b.ck") == ExtractResult(
+        subdomain="",
+        domain="",
+        suffix="b.ck",
+        is_private=False,
+        registry_suffix="b.ck",
+    )
+    assert extract("www.ck").suffix == "ck"
+
+    without_private = extract("foo.mtls.run.app", include_psl_private_domains=False)
+    assert without_private.suffix == "app"
+    assert without_private.domain == "run"
+
+
 def test_private_domains_depth() -> None:
     """Test private domains of various depths that may also contain other private domains.
 

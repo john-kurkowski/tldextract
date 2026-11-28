@@ -762,12 +762,24 @@ class _PublicSuffixListTLDExtractor:
             decoded_label = _decode_punycode(label)
             if decoded_label in node.matches:
                 label_idx -= 1
-                node = node.matches[decoded_label]
+                parent = node
+                node = parent.matches[decoded_label]
                 if node.end:
                     suffix_idx = label_idx
                     suffix_node = node
                     if not node.is_private:
                         reg_node = node
+                        reg_idx = label_idx
+                elif (
+                    "*" in parent.matches and "!" + decoded_label not in parent.matches
+                ):
+                    # A deeper rule, e.g. `*.b.a`, created this literal child
+                    # `b`, without making `b.a` a suffix itself. A sibling
+                    # wildcard rule `*.a` still matches `b.a`.
+                    suffix_node = parent.matches["*"]
+                    suffix_idx = label_idx
+                    if not suffix_node.is_private:
+                        reg_node = suffix_node
                         reg_idx = label_idx
                 continue
 

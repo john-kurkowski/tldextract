@@ -252,6 +252,19 @@ Meanwhile, [add extra suffixes](#how-to-add-extra-suffixes) with the
 Check if it's in the "PRIVATE" section. See
 [How to treat private domains as suffixes](#how-to-treat-private-domains-as-suffixes).
 
+A wildcard rule can also make the entire hostname a public suffix. For example,
+`*.kobe.jp` matches `test.kobe.jp`, so there is no domain label above the
+suffix. The exception `!city.kobe.jp` makes `city.kobe.jp` a registrable domain.
+
+```python
+>>> tldextract.extract("test.kobe.jp").top_domain_under_public_suffix
+''
+>>> tldextract.extract("www.test.kobe.jp").top_domain_under_public_suffix
+'www.test.kobe.jp'
+>>> tldextract.extract("city.kobe.jp").top_domain_under_public_suffix
+'city.kobe.jp'
+```
+
 ### Why does it parse invalid URLs?
 
 See [URL validation](#url-validation) and

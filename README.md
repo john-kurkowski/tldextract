@@ -101,6 +101,14 @@ extract = tldextract.TLDExtract(
 )
 ```
 
+Local lists use the same disk cache as lists fetched over HTTP. After editing a
+local list, call `extract.update()` to clear the cache and reload the file on the
+next extraction.
+
+Pass `cache_dir=None` to disable disk caching, for example on a read-only
+filesystem. An extractor still keeps the parsed list in memory, so call
+`extract.update()` to reload the file in a running process.
+
 #### Remote suffix list
 
 ```python

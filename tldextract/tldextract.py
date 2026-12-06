@@ -686,6 +686,10 @@ class Trie:
         labels.reverse()
 
         for label in labels:
+            if label.startswith("!"):
+                label = "!" + _decode_punycode(label[1:])
+            else:
+                label = _decode_punycode(label)
             if label not in node.matches:
                 node.matches[label] = Trie()
             node = node.matches[label]

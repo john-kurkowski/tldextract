@@ -133,3 +133,39 @@ def test_private_suffix_metadata_after_partial_match(
         registry_suffix="com",
     )
     assert result.top_domain_under_registry_suffix == "example.com"
+
+
+@pytest.mark.parametrize(
+    ("rule", "suffix"),
+    [
+        ("CORP", "corp"),
+        ("SERVICE.CORP", "service.corp"),
+        ("xn--zckzah", "テスト"),
+        ("XN--ZCKZAH", "xn--zckzah"),
+        ("テスト", "xn--zckzah"),
+    ],
+)
+def test_extra_suffix_rule_normalization(rule: str, suffix: str) -> None:
+    """Custom rules and host labels use the same case and IDNA normalization."""
+    extract = tldextract.TLDExtract(
+        cache_dir=None, suffix_list_urls=(), extra_suffixes=[rule]
+    )
+    assert extract("www.example." + suffix) == ExtractResult(
+        subdomain="www",
+        domain="example",
+        suffix=suffix,
+        is_private=False,
+        registry_suffix=suffix,
+    )
+
+
+def test_extra_suffix_exception_rule_normalization() -> None:
+    """Normalization preserves wildcard and exception markers."""
+    extract = tldextract.TLDExtract(
+        cache_dir=None,
+        suffix_list_urls=(),
+        extra_suffixes=["*.CORP", "!XN--ZCKZAH.CORP"],
+    )
+    assert extract("www.example.corp").suffix == "example.corp"
+    assert extract("www.テスト.corp").suffix == "corp"
+    assert extract("www.xn--zckzah.corp").domain == "xn--zckzah"

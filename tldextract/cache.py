@@ -14,7 +14,7 @@ from typing import (
 )
 
 import requests
-from filelock import FileLock
+from filelock import FileLock, Timeout
 
 LOG = logging.getLogger(__name__)
 
@@ -117,19 +117,7 @@ class DiskCache:
             with open(cache_filepath, "w") as cache_file:
                 json.dump(value, cache_file)
         except OSError as ioe:
-            global _DID_LOG_UNABLE_TO_CACHE
-            if not _DID_LOG_UNABLE_TO_CACHE:
-                LOG.warning(
-                    "unable to cache %s.%s in %s. This could refresh the "
-                    "Public Suffix List over HTTP every app startup. "
-                    "Construct your `TLDExtract` with a writable `cache_dir` or "
-                    "set `cache_dir=None` to silence this warning. %s",
-                    namespace,
-                    key,
-                    cache_filepath,
-                    ioe,
-                )
-                _DID_LOG_UNABLE_TO_CACHE = True
+            _log_unable_to_cache(namespace, key, cache_filepath, ioe)
 
     def clear(self) -> None:
         """Clear the disk cache."""
@@ -174,24 +162,18 @@ class DiskCache:
         lock_path = cache_filepath + ".lock"
         try:
             _make_dir(cache_filepath)
+            lock = FileLock(lock_path, timeout=self.lock_timeout)
+            lock.acquire()
+        except Timeout:
+            raise
         except OSError as ioe:
-            global _DID_LOG_UNABLE_TO_CACHE
-            if not _DID_LOG_UNABLE_TO_CACHE:
-                LOG.warning(
-                    "unable to cache %s.%s in %s. This could refresh the "
-                    "Public Suffix List over HTTP every app startup. "
-                    "Construct your `TLDExtract` with a writable `cache_dir` or "
-                    "set `cache_dir=None` to silence this warning. %s",
-                    namespace,
-                    key_args,
-                    cache_filepath,
-                    ioe,
-                )
-                _DID_LOG_UNABLE_TO_CACHE = True
+            _log_unable_to_cache(namespace, key_args, cache_filepath, ioe)
+            try:
+                return cast(T, self.get(namespace=namespace, key=key_args))
+            except KeyError:
+                return func(**kwargs)
 
-            return func(**kwargs)
-
-        with FileLock(lock_path, timeout=self.lock_timeout):
+        try:
             try:
                 result = cast(T, self.get(namespace=namespace, key=key_args))
             except KeyError:
@@ -199,6 +181,8 @@ class DiskCache:
                 self.set(namespace=namespace, key=key_args, value=result)
 
             return result
+        finally:
+            lock.release()
 
     def cached_fetch_url(
         self, session: requests.Session, url: str, timeout: float | int | None
@@ -226,6 +210,28 @@ def _fetch_url(session: requests.Session, url: str, timeout: int | None) -> str:
 def _make_cache_key(inputs: str | dict[str, Hashable]) -> str:
     key = repr(inputs)
     return hashlib.md5(key.encode("utf8"), usedforsecurity=False).hexdigest()
+
+
+def _log_unable_to_cache(
+    namespace: str,
+    key: str | dict[str, Hashable],
+    cache_filepath: str,
+    exc: OSError,
+) -> None:
+    """Warn once when the cache directory or files cannot be written."""
+    global _DID_LOG_UNABLE_TO_CACHE
+    if not _DID_LOG_UNABLE_TO_CACHE:
+        LOG.warning(
+            "unable to cache %s.%s in %s. This could refresh the "
+            "Public Suffix List over HTTP every app startup. "
+            "Construct your `TLDExtract` with a writable `cache_dir` or "
+            "set `cache_dir=None` to silence this warning. %s",
+            namespace,
+            key,
+            cache_filepath,
+            exc,
+        )
+        _DID_LOG_UNABLE_TO_CACHE = True
 
 
 def _make_dir(filename: str) -> None:

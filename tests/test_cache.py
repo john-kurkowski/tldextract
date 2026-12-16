@@ -1,5 +1,6 @@
 """Test the caching functionality."""
 
+import logging
 import sys
 import types
 from collections.abc import Hashable
@@ -8,6 +9,8 @@ from typing import Any, cast
 from unittest.mock import Mock
 
 import pytest
+import pytest_mock
+from filelock import FileLock, Timeout
 
 import tldextract.cache
 from tldextract.cache import DiskCache, get_cache_dir, get_pkg_unique_identifier
@@ -110,3 +113,80 @@ def test_run_and_cache(tmp_path: Path) -> None:
     call3 = cache.run_and_cache(some_fn, "test_namespace", kwargs2, kwargs2.keys())
     assert call3 == return_value2
     assert some_fn.call_count == 2
+
+
+def test_run_and_cache_lock_permission_error(
+    mocker: pytest_mock.MockerFixture,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Warn once and bypass locking when acquiring the lock raises PermissionError."""
+    warning = mocker.patch.object(logging.getLogger("tldextract.cache"), "warning")
+
+    def no_permission_acquire(
+        self: FileLock, *args: object, **kwargs: object
+    ) -> object:
+        raise PermissionError(f"[Errno 13] Permission denied: {self.lock_file!r}")
+
+    monkeypatch.setattr(FileLock, "acquire", no_permission_acquire)
+
+    cache = DiskCache(str(tmp_path))
+    some_fn = Mock(side_effect=["first", "second"])
+    kwargs: dict[str, Hashable] = {"value": 1}
+
+    assert cache.run_and_cache(some_fn, "test_namespace", kwargs, kwargs.keys()) == (
+        "first"
+    )
+    assert cache.run_and_cache(some_fn, "test_namespace", kwargs, kwargs.keys()) == (
+        "second"
+    )
+    assert some_fn.call_count == 2
+    assert warning.call_count == 1
+    assert warning.call_args[0][0].startswith("unable to cache")
+
+
+def test_run_and_cache_lock_permission_error_reads_existing_cache(
+    mocker: pytest_mock.MockerFixture,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Read an existing cached value when acquiring the lock raises PermissionError."""
+    warning = mocker.patch.object(logging.getLogger("tldextract.cache"), "warning")
+    cache = DiskCache(str(tmp_path))
+    kwargs: dict[str, Hashable] = {"value": 1}
+    cache.set("test_namespace", kwargs, "cached value")
+
+    def no_permission_acquire(
+        self: FileLock, *args: object, **kwargs: object
+    ) -> object:
+        raise PermissionError(f"[Errno 13] Permission denied: {self.lock_file!r}")
+
+    monkeypatch.setattr(FileLock, "acquire", no_permission_acquire)
+
+    some_fn = Mock(return_value="fresh value")
+    result = cache.run_and_cache(some_fn, "test_namespace", kwargs, kwargs.keys())
+
+    assert result == "cached value"
+    some_fn.assert_not_called()
+    assert warning.call_count == 1
+    assert warning.call_args[0][0].startswith("unable to cache")
+
+
+def test_run_and_cache_lock_timeout_propagates(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Propagate filelock.Timeout instead of treating it as a permission error."""
+
+    def timeout_acquire(self: FileLock, *args: object, **kwargs: object) -> object:
+        raise Timeout(self.lock_file)
+
+    monkeypatch.setattr(FileLock, "acquire", timeout_acquire)
+
+    cache = DiskCache(str(tmp_path))
+    some_fn = Mock(return_value="value")
+    kwargs: dict[str, Hashable] = {"value": 1}
+
+    with pytest.raises(Timeout):
+        cache.run_and_cache(some_fn, "test_namespace", kwargs, kwargs.keys())
+
+    some_fn.assert_not_called()

@@ -14,6 +14,7 @@ from unittest.mock import Mock
 import pytest
 import pytest_mock
 import responses
+from filelock import FileLock
 
 import tldextract
 import tldextract.suffix_list
@@ -564,6 +565,31 @@ def test_cache_permission(
 
     for _ in range(0, 2):
         my_extract = tldextract.TLDExtract(cache_dir=str(tmp_path))
+        assert_extract(
+            "http://www.google.com",
+            ("www.google.com", "www", "google", "com"),
+            funs=(my_extract,),
+        )
+
+    assert warning.call_count == 1
+    assert warning.call_args[0][0].startswith("unable to cache")
+
+
+def test_cache_lock_permission(
+    mocker: pytest_mock.MockerFixture, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Emit a warning once when acquiring the cache lock raises PermissionError."""
+    warning = mocker.patch.object(logging.getLogger("tldextract.cache"), "warning")
+
+    def no_permission_acquire(
+        self: FileLock, *args: object, **kwargs: object
+    ) -> object:
+        raise PermissionError(f"[Errno 13] Permission denied: {self.lock_file!r}")
+
+    monkeypatch.setattr(FileLock, "acquire", no_permission_acquire)
+
+    for _ in range(0, 2):
+        my_extract = tldextract.TLDExtract(cache_dir=str(tmp_path), suffix_list_urls=())
         assert_extract(
             "http://www.google.com",
             ("www.google.com", "www", "google", "com"),

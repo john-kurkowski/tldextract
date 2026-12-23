@@ -40,6 +40,7 @@ def _host_from_authority(authority: str) -> str:
 
 
 def _schemeless_url(url: str) -> str:
+    url = url.lstrip()
     double_slashes_start = url.find("//")
     if double_slashes_start == 0:
         return url[2:]

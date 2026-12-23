@@ -3,6 +3,11 @@
 After upgrading, update your cache file by deleting it or via `tldextract
 --update`.
 
+## Unreleased
+
+* Bugfixes
+  * Ignore leading whitespace before a URL's scheme, instead of returning the scheme as the domain
+
 ## 5.4.0 (2026-10-03)
 
 * Features

@@ -857,3 +857,10 @@ def test_private_domains_depth() -> None:
         is_private=True,
         registry_suffix="com",
     )
+
+
+@pytest.mark.parametrize("prefix", [" ", "\t", "\r\n"])
+def test_leading_whitespace_before_scheme(prefix: str) -> None:
+    """Test that leading whitespace does not hide a URL's scheme."""
+    for url in ("http://www.example.com/path", "//www.example.com"):
+        assert_extract(prefix + url, ("www.example.com", "www", "example", "com"))

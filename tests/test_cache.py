@@ -1,16 +1,12 @@
 """Test the caching functionality."""
 
-import sys
-import types
 from collections.abc import Hashable
 from pathlib import Path
-from typing import Any, cast
 from unittest.mock import Mock
 
 import pytest
 
-import tldextract.cache
-from tldextract.cache import DiskCache, get_cache_dir, get_pkg_unique_identifier
+from tldextract.cache import DiskCache, get_cache_dir
 
 
 def test_disk_cache(tmp_path: Path) -> None:
@@ -28,27 +24,8 @@ def test_disk_cache(tmp_path: Path) -> None:
     assert cache.get("testing", "foo") == "baz"
 
 
-def test_get_pkg_unique_identifier(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Test generating a unique identifier for the version of this package."""
-    monkeypatch.setattr(sys, "version_info", (3, 10, 1, "final", 0))
-    monkeypatch.setattr(sys, "prefix", "/home/john/.pyenv/versions/myvirtualenv")
-
-    mock_version_module = types.ModuleType("tldextract._version", "mocked module")
-    cast(Any, mock_version_module).version = "1.2.3"
-    monkeypatch.setitem(sys.modules, "tldextract._version", mock_version_module)
-
-    assert (
-        get_pkg_unique_identifier()
-        == "3.10.1.final__myvirtualenv__f01a7b__tldextract-1.2.3"
-    )
-
-
 def test_get_cache_dir(monkeypatch: pytest.MonkeyPatch) -> None:
     """Test finding the cache directory."""
-    pkg_identifier = "3.10.1.final__myvirtualenv__f01a7b__tldextract-1.2.3"
-    monkeypatch.setattr(
-        tldextract.cache, "get_pkg_unique_identifier", lambda: pkg_identifier
-    )
 
     # with no HOME set, fallback to attempting to use package directory itself
     monkeypatch.delenv("HOME", raising=False)
@@ -60,18 +37,14 @@ def test_get_cache_dir(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("HOME", "/home/john")
     monkeypatch.delenv("XDG_CACHE_HOME", raising=False)
     monkeypatch.delenv("TLDEXTRACT_CACHE", raising=False)
-    assert get_cache_dir() == str(
-        Path("/home/john", ".cache/python-tldextract", pkg_identifier)
-    )
+    assert get_cache_dir() == str(Path("/home/john", ".cache/python-tldextract"))
 
     # if XDG_CACHE_HOME is set, use it
     monkeypatch.setenv("HOME", "/home/john")
     monkeypatch.setenv("XDG_CACHE_HOME", "/my/alt/cache")
     monkeypatch.delenv("TLDEXTRACT_CACHE", raising=False)
 
-    assert get_cache_dir() == str(
-        Path("/my/alt/cache/python-tldextract", pkg_identifier)
-    )
+    assert get_cache_dir() == str(Path("/my/alt/cache/python-tldextract"))
 
     # if TLDEXTRACT_CACHE is set, use it
     monkeypatch.setenv("HOME", "/home/john")

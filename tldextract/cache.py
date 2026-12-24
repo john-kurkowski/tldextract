@@ -5,7 +5,6 @@ import hashlib
 import json
 import logging
 import os
-import sys
 from collections.abc import Callable, Hashable, Iterable
 from pathlib import Path
 from typing import (
@@ -21,35 +20,6 @@ LOG = logging.getLogger(__name__)
 _DID_LOG_UNABLE_TO_CACHE = False
 
 T = TypeVar("T")
-
-
-def get_pkg_unique_identifier() -> str:
-    """Generate an identifier unique to the python version, tldextract version, and python instance.
-
-    This will prevent interference between virtualenvs and issues that might arise when installing
-    a new version of tldextract
-    """
-    try:
-        from tldextract._version import version
-    except ImportError:
-        version = "dev"
-
-    tldextract_version = "tldextract-" + version
-    python_env_name = os.path.basename(sys.prefix)
-    # just to handle the edge case of two identically named python environments
-    python_binary_path_short_hash = hashlib.md5(
-        sys.prefix.encode("utf-8"), usedforsecurity=False
-    ).hexdigest()[:6]
-    python_version = ".".join([str(v) for v in sys.version_info[:-1]])
-    identifier_parts = [
-        python_version,
-        python_env_name,
-        python_binary_path_short_hash,
-        tldextract_version,
-    ]
-    pkg_identifier = "__".join(identifier_parts)
-
-    return pkg_identifier
 
 
 def get_cache_dir() -> str:
@@ -69,9 +39,7 @@ def get_cache_dir() -> str:
             xdg_cache_home = str(Path(user_home, ".cache"))
 
     if xdg_cache_home is not None:
-        return str(
-            Path(xdg_cache_home, "python-tldextract", get_pkg_unique_identifier())
-        )
+        return str(Path(xdg_cache_home, "python-tldextract"))
 
     # fallback to trying to use package directory itself
     return str(Path(os.path.dirname(__file__), ".suffix_cache"))

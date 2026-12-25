@@ -212,10 +212,14 @@ class DiskCache:
         )
 
 
-def _fetch_url(session: requests.Session, url: str, timeout: int | None) -> str:
+def _fetch_url(session: requests.Session, url: str, timeout: float | int | None) -> str:
     response = session.get(url, timeout=timeout)
-    response.raise_for_status()
-    text = response.text
+    try:
+        response.raise_for_status()
+        response.encoding = "utf-8"
+        text = response.text
+    finally:
+        response.close()
 
     if not isinstance(text, str):
         text = str(text, "utf-8")

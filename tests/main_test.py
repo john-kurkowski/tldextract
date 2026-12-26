@@ -13,6 +13,7 @@ from unittest.mock import Mock
 
 import pytest
 import pytest_mock
+import requests
 import responses
 
 import tldextract
@@ -660,6 +661,32 @@ def test_find_first_response_with_session(tmp_path: Path) -> None:
     assert result == response_text
     mock_session.get.assert_called_once_with(server, timeout=5)
     mock_session.close.assert_not_called()
+
+
+def test_find_first_response_file_url_with_session(tmp_path: Path) -> None:
+    """Test a file:// suffix list URL works with a caller-supplied session."""
+    suffix_list = tmp_path / "public_suffix_list.dat"
+    suffix_list.write_text("com\nco.uk\n", encoding="utf-8")
+    cache = DiskCache(str(tmp_path / "cache"))
+
+    with requests.Session() as session:
+        result = tldextract.suffix_list.find_first_response(
+            cache, [suffix_list.as_uri()], 5, session
+        )
+        assert "file://" in session.adapters
+    assert result == "com\nco.uk\n"
+
+    # An adapter the caller already mounted for file:// is left in place.
+    from requests_file import FileAdapter
+
+    adapter = FileAdapter()
+    with requests.Session() as session:
+        session.mount("file://", adapter)
+        result = tldextract.suffix_list.find_first_response(
+            cache, [suffix_list.as_uri()], 5, session
+        )
+        assert session.adapters["file://"] is adapter
+    assert result == "com\nco.uk\n"
 
 
 def test_include_psl_private_domain_attr() -> None:

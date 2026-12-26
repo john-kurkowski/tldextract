@@ -35,8 +35,15 @@ def find_first_response(
     session_created = False
     if session is None:
         session = requests.Session()
-        session.mount("file://", FileAdapter())
         session_created = True
+    if any(url.startswith("file://") for url in urls):
+        # A caller-supplied session has no file:// adapter by default, so
+        # mount one on it (leaving it mounted for reuse) unless an adapter
+        # already matches the file:// prefix.
+        try:
+            session.get_adapter("file://")
+        except requests.exceptions.InvalidSchema:
+            session.mount("file://", FileAdapter())
 
     try:
         for url in urls:

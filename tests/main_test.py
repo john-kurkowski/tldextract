@@ -200,6 +200,36 @@ def test_lenient_netloc() -> None:
     )
 
 
+def test_backslash_terminates_authority_in_special_scheme_urls() -> None:
+    r"""A backslash ends the authority in WHATWG special-scheme URLs.
+
+    Browsers parse https://example.com\@evil.com/ as host example.com
+    with path /@evil.com/, so extraction must not report evil.com.
+    In a non-special scheme the backslash is an ordinary character and
+    the host really is evil.com.
+    """
+    assert lenient_netloc(r"https://example.com\@evil.com/") == "example.com"
+    assert_extract(
+        r"https://example.com\@evil.com/",
+        ("example.com", "", "example", "com"),
+        funs=(extract_using_fallback_to_snapshot_no_cache,),
+    )
+    assert_extract(
+        r"ftp://user@example.com\@evil.com/",
+        ("example.com", "", "example", "com"),
+        funs=(extract_using_fallback_to_snapshot_no_cache,),
+    )
+    assert_extract(
+        r"custom://example.com\@evil.com/",
+        ("evil.com", "", "evil", "com"),
+        funs=(extract_using_fallback_to_snapshot_no_cache,),
+    )
+    result = extract_using_fallback_to_snapshot_no_cache.extract_urllib(
+        urllib.parse.urlsplit(r"https://example.com\@evil.com/")
+    )
+    assert result.fqdn == "example.com"
+
+
 def test_looks_like_ip() -> None:
     """Test function to check if a string looks like an IPv4 address."""
     assert looks_like_ip("1.1.1.1") is True

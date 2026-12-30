@@ -50,6 +50,7 @@ import requests
 from .cache import DiskCache, get_cache_dir
 from .remote import (
     _host_from_authority,
+    is_special_scheme,
     lenient_netloc,
     looks_like_ip,
     looks_like_ipv6,
@@ -490,7 +491,9 @@ class TLDExtract:
             ExtractResult(subdomain='forums', domain='bbc', suffix='co.uk', is_private=False)
         """
         return self._extract_netloc(
-            _host_from_authority(url.netloc),
+            _host_from_authority(
+                url.netloc, special_scheme=is_special_scheme(url.scheme)
+            ),
             include_psl_private_domains,
             session=session,
         )

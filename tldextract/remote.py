@@ -12,6 +12,17 @@ IP_RE = re.compile(
 
 scheme_chars_set = set(scheme_chars)
 
+# WHATWG URL "special schemes": in these URLs a backslash is treated the
+# same as a forward slash, so it terminates the authority. In other
+# schemes a backslash is an ordinary character.
+# https://url.spec.whatwg.org/#special-scheme
+SPECIAL_SCHEMES = frozenset({"file", "ftp", "http", "https", "ws", "wss"})
+
+
+def is_special_scheme(scheme: str) -> bool:
+    """Return whether ``scheme`` is a WHATWG URL special scheme."""
+    return scheme.lower() in SPECIAL_SCHEMES
+
 
 def lenient_netloc(url: str) -> str:
     """Extract the host portion of a URL-like string.
@@ -19,14 +30,25 @@ def lenient_netloc(url: str) -> str:
     Parse more leniently than urllib.parse.{urlparse,urlsplit}, preserving
     casing and brackets around IPv6 addresses.
     """
-    authority = (
-        _schemeless_url(url).partition("/")[0].partition("?")[0].partition("#")[0]
-    )
+    rest = _schemeless_url(url)
+    scheme, sep, _ = url.partition("://")
+    if sep and is_special_scheme(scheme):
+        # A backslash ends the authority in special-scheme URLs, e.g.
+        # browsers parse https://example.com\@evil.com/ as host
+        # example.com with path /@evil.com/. Replacing it before the
+        # partitions below is safe for query/fragment backslashes too,
+        # since "?" and "#" still cut the authority first in effect.
+        rest = rest.replace("\\", "/")
+        authority = rest.partition("/")[0].partition("?")[0].partition("#")[0]
     return _host_from_authority(authority)
 
 
-def _host_from_authority(authority: str) -> str:
+def _host_from_authority(authority: str, *, special_scheme: bool = False) -> str:
     """Extract a case-preserving host from a parsed URL's authority."""
+    if special_scheme:
+        # urllib keeps a backslash in the netloc, but in a special-scheme
+        # URL it terminates the authority (see SPECIAL_SCHEMES).
+        authority = authority.partition("\\")[0]
     after_userinfo = authority.rpartition("@")[-1]
 
     if after_userinfo and after_userinfo[0] == "[":
